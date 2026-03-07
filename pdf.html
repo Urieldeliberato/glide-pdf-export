@@ -140,6 +140,14 @@
       display: none !important;
     }
 
+    body.toolbar-hidden .topbar {
+      display: none !important;
+    }
+
+    body.toolbar-hidden .page {
+      padding-top: 0;
+    }
+
     @media print {
       .topbar {
         display: none !important;
@@ -156,7 +164,7 @@
   </style>
 </head>
 <body>
-  <div class="topbar">
+  <div class="topbar" id="topbar">
     <div class="topbar-left">
       <h1 id="pageTitle">Aperçu du rapport</h1>
       <p id="pageSubtitle">Généré depuis Glide</p>
@@ -164,6 +172,7 @@
 
     <div class="topbar-actions">
       <button id="printBtn" class="btn-secondary" type="button">Imprimer</button>
+      <button id="shareBtn" class="btn-secondary" type="button">Partager</button>
       <button id="downloadBtn" class="btn-primary" type="button">Télécharger PDF</button>
     </div>
   </div>
@@ -194,7 +203,9 @@
         content: hashParams.get('content') || searchParams.get('content') || '',
         filename: hashParams.get('filename') || searchParams.get('filename') || 'Rapport.pdf',
         title: hashParams.get('title') || searchParams.get('title') || 'Aperçu du rapport',
-        subtitle: hashParams.get('subtitle') || searchParams.get('subtitle') || 'Généré depuis Glide'
+        subtitle: hashParams.get('subtitle') || searchParams.get('subtitle') || 'Généré depuis Glide',
+        autodownload: hashParams.get('autodownload') || searchParams.get('autodownload') || '',
+        hidetoolbar: hashParams.get('hidetoolbar') || searchParams.get('hidetoolbar') || ''
       };
     }
 
@@ -207,22 +218,33 @@
       }
     }
 
+    function isTruthy(value) {
+      return ['1', 'true', 'yes', 'oui'].includes(String(value).toLowerCase());
+    }
+
     const params = getParams();
 
     const content = safeDecode(params.content);
     const filename = safeDecode(params.filename);
     const title = safeDecode(params.title);
     const subtitle = safeDecode(params.subtitle);
+    const autoDownload = isTruthy(params.autodownload);
+    const hideToolbar = isTruthy(params.hidetoolbar);
 
     const reportRoot = document.getElementById('report-root');
     const emptyState = document.getElementById('emptyState');
     const downloadBtn = document.getElementById('downloadBtn');
     const printBtn = document.getElementById('printBtn');
+    const shareBtn = document.getElementById('shareBtn');
     const pageTitle = document.getElementById('pageTitle');
     const pageSubtitle = document.getElementById('pageSubtitle');
 
     pageTitle.textContent = title || 'Aperçu du rapport';
     pageSubtitle.textContent = subtitle || 'Généré depuis Glide';
+
+    if (hideToolbar) {
+      document.body.classList.add('toolbar-hidden');
+    }
 
     if (content && content.trim()) {
       reportRoot.innerHTML = content;
@@ -230,22 +252,17 @@
     } else {
       downloadBtn.disabled = true;
       printBtn.disabled = true;
+      shareBtn.disabled = true;
     }
 
-    function exportPdf() {
-      if (!content || !content.trim()) return;
-
-      const previousText = downloadBtn.textContent;
-      downloadBtn.disabled = true;
-      downloadBtn.textContent = 'Génération...';
-
-      const opt = {
+    function getPdfOptions() {
+      return {
         margin: 0,
         filename: filename || 'Rapport.pdf',
         pagebreak: { mode: ['css', 'legacy'] },
         html2canvas: {
           useCORS: true,
-          scale: 1.5
+          scale: 2
         },
         jsPDF: {
           unit: 'mm',
@@ -254,26 +271,86 @@
           hotfixes: ['px_scaling']
         }
       };
+    }
 
-      html2pdf()
-        .set(opt)
-        .from(reportRoot)
-        .save()
-        .then(function () {
-          downloadBtn.textContent = 'Téléchargé';
-          setTimeout(function () {
-            downloadBtn.textContent = previousText;
-            downloadBtn.disabled = false;
-          }, 1600);
-        })
-        .catch(function (error) {
-          console.error('Erreur export PDF:', error);
-          downloadBtn.textContent = 'Erreur';
-          setTimeout(function () {
-            downloadBtn.textContent = previousText;
-            downloadBtn.disabled = false;
-          }, 1800);
+    async function buildPdfBlob() {
+      const worker = html2pdf().set(getPdfOptions()).from(reportRoot).toPdf();
+      const pdf = await worker.get('pdf');
+      return pdf.output('blob');
+    }
+
+    function resetButtonState(button, previousText, delay) {
+      setTimeout(function () {
+        button.textContent = previousText;
+        button.disabled = false;
+      }, delay || 1600);
+    }
+
+    async function exportPdf() {
+      if (!content || !content.trim()) return;
+
+      const previousText = downloadBtn.textContent;
+      downloadBtn.disabled = true;
+      downloadBtn.textContent = 'Génération...';
+
+      try {
+        await html2pdf()
+          .set(getPdfOptions())
+          .from(reportRoot)
+          .save();
+
+        downloadBtn.textContent = 'Téléchargé';
+        resetButtonState(downloadBtn, previousText, 1600);
+      } catch (error) {
+        console.error('Erreur export PDF:', error);
+        downloadBtn.textContent = 'Erreur';
+        resetButtonState(downloadBtn, previousText, 1800);
+      }
+    }
+
+    async function sharePdf() {
+      if (!content || !content.trim()) return;
+
+      const previousText = shareBtn.textContent;
+      shareBtn.disabled = true;
+      shareBtn.textContent = 'Préparation...';
+
+      try {
+        const blob = await buildPdfBlob();
+        const file = new File([blob], filename || 'Rapport.pdf', {
+          type: 'application/pdf'
         });
+
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            title: title || 'Rapport',
+            text: subtitle || '',
+            files: [file]
+          });
+          shareBtn.textContent = 'Partagé';
+          resetButtonState(shareBtn, previousText, 1600);
+          return;
+        }
+
+        if (navigator.share) {
+          await navigator.share({
+            title: title || 'Rapport',
+            text: subtitle || '',
+            url: window.location.href
+          });
+          shareBtn.textContent = 'Lien partagé';
+          resetButtonState(shareBtn, previousText, 1600);
+          return;
+        }
+
+        await navigator.clipboard.writeText(window.location.href);
+        shareBtn.textContent = 'Lien copié';
+        resetButtonState(shareBtn, previousText, 1600);
+      } catch (error) {
+        console.error('Erreur partage PDF:', error);
+        shareBtn.textContent = 'Erreur';
+        resetButtonState(shareBtn, previousText, 1800);
+      }
     }
 
     function printReport() {
@@ -283,6 +360,15 @@
 
     downloadBtn.addEventListener('click', exportPdf);
     printBtn.addEventListener('click', printReport);
+    shareBtn.addEventListener('click', sharePdf);
+
+    window.addEventListener('load', function () {
+      if (autoDownload && content && content.trim()) {
+        setTimeout(function () {
+          exportPdf();
+        }, 350);
+      }
+    });
   </script>
 </body>
 </html>
