@@ -7,56 +7,57 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.9.2/html2pdf.bundle.min.js"></script>
   <style>
     :root {
-      --bg: #111111;
+      --bg: #f3f4f6;
       --panel: #ffffff;
       --muted: #6b7280;
-      --border: rgba(0,0,0,0.08);
+      --border: rgba(0, 0, 0, 0.08);
+      --text: #111827;
+      --black: #111111;
     }
 
-    * { box-sizing: border-box; }
+    * {
+      box-sizing: border-box;
+    }
 
+    html,
     body {
       margin: 0;
+      padding: 0;
       font-family: Arial, Helvetica, sans-serif;
-      background: #f3f4f6;
-      color: #111827;
+      background: var(--bg);
+      color: var(--text);
     }
 
     .topbar {
       position: sticky;
       top: 0;
-      z-index: 10;
+      z-index: 20;
       display: flex;
-      align-items: center;
-      gap: 10px;
+      align-items: flex-start;
       justify-content: space-between;
-      padding: 12px 14px;
-      background: rgba(255,255,255,0.9);
-      backdrop-filter: blur(8px);
+      gap: 16px;
+      padding: 14px 16px;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(10px);
       border-bottom: 1px solid var(--border);
     }
 
-    .topbar-left {
-      min-width: 0;
-    }
-
-    .topbar-title {
-      font-size: 14px;
-      font-weight: 700;
+    .topbar-left h1 {
       margin: 0;
+      font-size: 15px;
+      font-weight: 700;
       line-height: 1.2;
     }
 
-    .topbar-subtitle {
-      margin: 3px 0 0 0;
-      color: var(--muted);
+    .topbar-left p {
+      margin: 4px 0 0 0;
       font-size: 12px;
-      line-height: 1.2;
+      color: var(--muted);
     }
 
-    .actions {
+    .topbar-actions {
       display: flex;
-      gap: 8px;
+      gap: 10px;
       flex-wrap: wrap;
       justify-content: flex-end;
     }
@@ -64,107 +65,140 @@
     button {
       appearance: none;
       border: none;
-      cursor: pointer;
-      border-radius: 10px;
-      padding: 10px 14px;
-      font-size: 13px;
+      border-radius: 12px;
+      padding: 12px 18px;
+      font-size: 14px;
       font-weight: 700;
-      background: #111111;
-      color: #ffffff;
-      box-shadow: 0 1px 2.5px rgba(0,0,0,0.12);
+      cursor: pointer;
+      transition: transform 0.12s ease, opacity 0.12s ease, box-shadow 0.12s ease;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 8px 24px rgba(0, 0, 0, 0.06);
     }
 
-    button.secondary {
-      background: #ffffff;
-      color: #111111;
-      border: 1px solid rgba(0,0,0,0.12);
+    button:hover {
+      transform: translateY(-1px);
     }
 
     button:disabled {
-      opacity: 0.6;
+      opacity: 0.65;
       cursor: not-allowed;
+      transform: none;
+    }
+
+    .btn-secondary {
+      background: #ffffff;
+      color: #111111;
+      border: 1px solid rgba(0, 0, 0, 0.08);
+    }
+
+    .btn-primary {
+      background: #111111;
+      color: #ffffff;
     }
 
     .page {
-      padding: 18px;
+      padding: 28px 20px 48px;
     }
 
-    .preview-wrap {
-      max-width: 1100px;
+    .preview-shell {
+      max-width: 1200px;
       margin: 0 auto;
-      background: transparent;
     }
 
-    #content {
-      min-height: 240px;
-    }
-
-    .message {
-      max-width: 860px;
-      margin: 40px auto;
+    .empty-state {
+      max-width: 820px;
+      margin: 74px auto;
       background: var(--panel);
       border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 18px 20px;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.06);
+      border-radius: 20px;
+      padding: 24px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.06);
     }
 
-    .message h1 {
-      margin: 0 0 8px 0;
+    .empty-state h2 {
+      margin: 0 0 12px 0;
       font-size: 18px;
     }
 
-    .message p {
-      margin: 8px 0;
-      line-height: 1.45;
+    .empty-state p {
+      margin: 0 0 10px 0;
       color: #374151;
+      line-height: 1.5;
     }
 
-    .message code {
+    .empty-state code {
       background: #f3f4f6;
-      padding: 2px 6px;
-      border-radius: 6px;
-      word-break: break-all;
+      padding: 3px 6px;
+      border-radius: 8px;
+      font-size: 13px;
+    }
+
+    #report-root {
+      min-height: 40px;
+    }
+
+    .hidden {
+      display: none !important;
     }
 
     @media print {
-      .topbar { display: none; }
-      .page { padding: 0; }
-      body { background: #ffffff; }
+      .topbar {
+        display: none !important;
+      }
+
+      .page {
+        padding: 0;
+      }
+
+      body {
+        background: #ffffff !important;
+      }
     }
   </style>
 </head>
 <body>
   <div class="topbar">
     <div class="topbar-left">
-      <p class="topbar-title" id="topbarTitle">Aperçu du rapport</p>
-      <p class="topbar-subtitle" id="topbarSubtitle">Le contenu chargé depuis Glide apparaîtra ici.</p>
+      <h1 id="pageTitle">Aperçu du rapport</h1>
+      <p id="pageSubtitle">Généré depuis Glide</p>
     </div>
-    <div class="actions">
-      <button class="secondary" id="printBtn">Imprimer</button>
-      <button id="downloadBtn">Télécharger PDF</button>
+
+    <div class="topbar-actions">
+      <button id="printBtn" class="btn-secondary" type="button">Imprimer</button>
+      <button id="downloadBtn" class="btn-primary" type="button">Télécharger PDF</button>
     </div>
   </div>
 
   <div class="page">
-    <div class="preview-wrap">
-      <div id="content">
-        <div class="message">
-          <h1>Aucun contenu reçu</h1>
-          <p>Cette page attend un paramètre <code>content</code> dans l'URL.</p>
-          <p>Exemple : <code>?content=...&filename=Rapport.pdf&title=Rapport%20mensuel</code></p>
-        </div>
+    <div class="preview-shell">
+      <div id="emptyState" class="empty-state">
+        <h2>Aucun contenu reçu</h2>
+        <p>Cette page attend un paramètre <code>content</code> dans l’URL.</p>
+        <p>Exemple : <code>#content=....&filename=Rapport.pdf&title=Rapport%20mensuel</code></p>
       </div>
+
+      <div id="report-root"></div>
     </div>
   </div>
 
   <script>
-    function getParam(name) {
-      const url = new URL(window.location.href);
-      return url.searchParams.get(name) || null;
+    function getParams() {
+      const searchParams = new URLSearchParams(window.location.search);
+
+      const hash = window.location.hash.startsWith('#')
+        ? window.location.hash.substring(1)
+        : window.location.hash;
+
+      const hashParams = new URLSearchParams(hash);
+
+      return {
+        content: hashParams.get('content') || searchParams.get('content') || '',
+        filename: hashParams.get('filename') || searchParams.get('filename') || 'Rapport.pdf',
+        title: hashParams.get('title') || searchParams.get('title') || 'Aperçu du rapport',
+        subtitle: hashParams.get('subtitle') || searchParams.get('subtitle') || 'Généré depuis Glide'
+      };
     }
 
-    function decodeValue(value) {
+    function safeDecode(value) {
       if (!value) return '';
       try {
         return decodeURIComponent(value);
@@ -173,78 +207,82 @@
       }
     }
 
-    function sanitizeFilename(name) {
-      const fallback = 'rapport.pdf';
-      if (!name) return fallback;
-      const clean = name
-        .replace(/[\\/:*?"<>|]+/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-      return clean ? (clean.toLowerCase().endsWith('.pdf') ? clean : clean + '.pdf') : fallback;
+    const params = getParams();
+
+    const content = safeDecode(params.content);
+    const filename = safeDecode(params.filename);
+    const title = safeDecode(params.title);
+    const subtitle = safeDecode(params.subtitle);
+
+    const reportRoot = document.getElementById('report-root');
+    const emptyState = document.getElementById('emptyState');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const printBtn = document.getElementById('printBtn');
+    const pageTitle = document.getElementById('pageTitle');
+    const pageSubtitle = document.getElementById('pageSubtitle');
+
+    pageTitle.textContent = title || 'Aperçu du rapport';
+    pageSubtitle.textContent = subtitle || 'Généré depuis Glide';
+
+    if (content && content.trim()) {
+      reportRoot.innerHTML = content;
+      emptyState.classList.add('hidden');
+    } else {
+      downloadBtn.disabled = true;
+      printBtn.disabled = true;
     }
 
-    const rawContent = getParam('content');
-    const rawFilename = getParam('filename');
-    const rawTitle = getParam('title');
-    const rawSubtitle = getParam('subtitle');
+    function exportPdf() {
+      if (!content || !content.trim()) return;
 
-    const content = decodeValue(rawContent);
-    const filename = sanitizeFilename(decodeValue(rawFilename));
-    const title = decodeValue(rawTitle) || 'Aperçu du rapport';
-    const subtitle = decodeValue(rawSubtitle) || 'Généré depuis Glide';
+      const previousText = downloadBtn.textContent;
+      downloadBtn.disabled = true;
+      downloadBtn.textContent = 'Génération...';
 
-    document.getElementById('topbarTitle').textContent = title;
-    document.getElementById('topbarSubtitle').textContent = subtitle;
-    document.title = title;
+      const opt = {
+        margin: 0,
+        filename: filename || 'Rapport.pdf',
+        pagebreak: { mode: ['css', 'legacy'] },
+        html2canvas: {
+          useCORS: true,
+          scale: 1.5
+        },
+        jsPDF: {
+          unit: 'px',
+          orientation: 'portrait',
+          format: [1240, 1754],
+          hotfixes: ['px_scaling']
+        }
+      };
 
-    const contentEl = document.getElementById('content');
-    if (content) {
-      contentEl.innerHTML = content;
+      html2pdf()
+        .set(opt)
+        .from(reportRoot)
+        .save()
+        .then(function () {
+          downloadBtn.textContent = 'Téléchargé';
+          setTimeout(function () {
+            downloadBtn.textContent = previousText;
+            downloadBtn.disabled = false;
+          }, 1600);
+        })
+        .catch(function (error) {
+          console.error('Erreur export PDF:', error);
+          downloadBtn.textContent = 'Erreur';
+          setTimeout(function () {
+            downloadBtn.textContent = previousText;
+            downloadBtn.disabled = false;
+          }, 1800);
+        });
     }
 
-    document.getElementById('printBtn').addEventListener('click', function () {
+    function printReport() {
+      if (!content || !content.trim()) return;
       window.print();
-    });
+    }
 
-    document.getElementById('downloadBtn').addEventListener('click', async function () {
-      if (!content) return;
-      const button = this;
-      const originalText = button.textContent;
-      button.disabled = true;
-      button.textContent = 'Génération...';
-
-      try {
-        const element = document.getElementById('content');
-        const opt = {
-          margin: 0,
-          filename: filename,
-          pagebreak: { mode: ['css', 'legacy'] },
-          html2canvas: {
-            useCORS: true,
-            scale: 1.5,
-            backgroundColor: '#ffffff'
-          },
-          jsPDF: {
-            unit: 'px',
-            orientation: 'portrait',
-            format: [1240, 1754],
-            hotfixes: ['px_scaling']
-          }
-        };
-
-        await html2pdf().set(opt).from(element).save();
-        button.textContent = 'Téléchargé';
-      } catch (err) {
-        console.error(err);
-        alert('La génération du PDF a échoué.');
-        button.textContent = 'Erreur';
-      } finally {
-        setTimeout(() => {
-          button.disabled = false;
-          button.textContent = originalText;
-        }, 1500);
-      }
-    });
+    downloadBtn.addEventListener('click', exportPdf);
+    printBtn.addEventListener('click', printReport);
   </script>
 </body>
 </html>
