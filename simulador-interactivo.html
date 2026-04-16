@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulador Interactivo · Alquiler de Vehículos</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root { --bg:#f3f6fb; --card:#fff; --ink:#101828; --muted:#667085; --line:#e6e9ef; --accent:#2563eb; }
+    *{box-sizing:border-box} body{margin:0;font-family:Inter,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+    .wrap{max-width:1200px;margin:0 auto;padding:20px}
+    .grid{display:grid;gap:14px}
+    .kpis{grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin-bottom:16px}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+    .label{font-size:12px;color:var(--muted)} .value{font-size:24px;font-weight:700;margin-top:6px}
+    .layout{grid-template-columns:320px 1fr}
+    @media(max-width:980px){.layout{grid-template-columns:1fr}}
+    h1{margin:0 0 6px} h2{font-size:17px;margin:0 0 10px}
+    .control{margin:10px 0}
+    .control label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
+    .control input,.control select{width:100%;padding:9px;border:1px solid var(--line);border-radius:10px}
+    table{width:100%;border-collapse:collapse;font-size:13px}
+    th,td{padding:9px;border-bottom:1px solid var(--line);text-align:left}
+    .badge{background:#eff6ff;color:#1d4ed8;padding:2px 7px;border-radius:999px;font-size:11px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Visual interactiva del negocio de alquiler</h1>
+    <p class="label">Ajusta supuestos y mira ingresos, beneficio, punto de equilibrio, ROI y uso de flota en tiempo real.</p>
+
+    <div class="grid layout">
+      <aside class="card">
+        <h2>Supuestos</h2>
+        <div class="control"><label>Escenario activo</label>
+          <select id="scenario"><option value="conservador">Conservador</option><option value="base" selected>Base</option><option value="agresivo">Agresivo</option></select>
+        </div>
+        <div class="control"><label>Precio de compra (CHF)</label><input id="purchasePrice" type="number" value="250000" min="0"></div>
+        <div class="control"><label>Multiplicador demanda</label><input id="multiplier" type="range" min="0.4" max="2" step="0.05" value="1"><div class="label" id="multiplierLabel">1.00x</div></div>
+        <div class="control"><label>Días promedio por reserva</label><input id="avgDays" type="range" min="1" max="12" step="0.1" value="4.2"><div class="label" id="avgDaysLabel">4.2 días</div></div>
+        <div class="control"><label>% combustible sobre ingresos</label><input id="fuelPct" type="number" value="10" min="0" max="80"></div>
+        <div class="control"><label>% comisión sobre ingresos</label><input id="commissionPct" type="number" value="3" min="0" max="80"></div>
+      </aside>
+
+      <main class="grid" style="gap:16px">
+        <section class="grid kpis">
+          <article class="card"><div class="label">Ingresos mensuales</div><div class="value" id="kpiRevenue">CHF 0</div></article>
+          <article class="card"><div class="label">Beneficio operativo</div><div class="value" id="kpiProfit">CHF 0</div></article>
+          <article class="card"><div class="label">Punto equilibrio mensual</div><div class="value" id="kpiBreakEven">CHF 0</div></article>
+          <article class="card"><div class="label">ROI anual</div><div class="value" id="kpiRoi">0%</div></article>
+        </section>
+
+        <section class="card">
+          <h2>Comparación de escenarios</h2>
+          <canvas id="scenarioChart" height="110"></canvas>
+        </section>
+
+        <section class="card">
+          <h2>Utilización y margen por vehículo <span class="badge" id="activeScenario">Base</span></h2>
+          <table>
+            <thead><tr><th>Vehículo</th><th>Reservas</th><th>Días vendidos</th><th>Utilización</th><th>Ingreso</th><th>Margen</th></tr></thead>
+            <tbody id="vehicleRows"></tbody>
+          </table>
+        </section>
+      </main>
+    </div>
+  </div>
+
+<script>
+const DAYS_IN_MONTH = 30;
+const scenarioProfiles = {
+  conservador: { label: 'Conservador', multiplier: 0.7, avgDays: 2.8, kmBand: '100', franchiseTakeRate: 0.2 },
+  base: { label: 'Base', multiplier: 1, avgDays: 4.2, kmBand: '200', franchiseTakeRate: 0.35 },
+  agresivo: { label: 'Agresivo', multiplier: 1.3, avgDays: 6.5, kmBand: '300', franchiseTakeRate: 0.45 }
+};
+
+const fleet = [
+  { id:'GE740120', immatriculation:'GE 740 120', type:'Utilitaire 3.8m3', interesante:true, prixAchat:6000, rates:{'100':74.36,'200':100.98,'300':127.6}, franchiseUpgrade:15 },
+  { id:'GE731418', immatriculation:'GE 731 418', type:'Utilitaire 7m3', interesante:true, prixAchat:8000, rates:{'100':87.21,'200':123.93,'300':165.24}, franchiseUpgrade:15 },
+  { id:'GE671492', immatriculation:'GE 671 492', type:'Utilitaire 11m3', interesante:true, prixAchat:9000, rates:{'100':128.52,'200':169.83,'300':211.14}, franchiseUpgrade:15 },
+  { id:'GE826449', immatriculation:'GE 826 449', type:'Utilitaire 23m3', interesante:true, prixAchat:20000, rates:{'100':183.6,'200':224.91,'300':266.22}, franchiseUpgrade:15 },
+  { id:'GE963419', immatriculation:'GE 963 419', type:'Minibus 12 plcs', interesante:true, prixAchat:17000, rates:{'100':229.5,'200':289.17,'300':348.84}, franchiseUpgrade:15 },
+  { id:'GE777831', immatriculation:'GE 777 831', type:'Tourisme', interesante:true, prixAchat:7000, rates:{'100':63.34,'200':100.06,'300':136.78}, franchiseUpgrade:15 }
+];
+
+const fixedMonthly = 9450;
+const variableBase = { seguro:1800,mantenimiento:1200,neumaticos:500,limpieza:18,combustiblePct:10,averiasProvision:700,depreciacionPctAnual:12,comisionPct:3 };
+
+function CHF(n){return new Intl.NumberFormat('es-CH',{style:'currency',currency:'CHF',maximumFractionDigits:0}).format(n||0)}
+function pct(n){return `${(n*100).toFixed(1)}%`}
+function getDiscountRate(days){ if(days<10)return 0; if(days===10)return .066; if(days<15)return .066+(days-10)*((.147-.066)/5); if(days===15)return .147; if(days<30)return .147+(days-15)*((.358-.147)/15); return .358; }
+function baseScore(type){ if(type.includes('3.8'))return 18; if(type.includes('7m3'))return 14; if(type.includes('11m3'))return 10; if(type.includes('23m3'))return 8; if(type.includes('Minibus'))return 6; return 9; }
+
+function computeScenario({scenario,multiplier,avgDays,fuelPct,commissionPct,purchasePrice}){
+  const p = scenarioProfiles[scenario];
+  const kmBand = p.kmBand;
+  let revenue=0, daysSold=0, profit=0; const rows=[];
+  const costs = {...variableBase, combustiblePct:fuelPct, comisionPct:commissionPct};
+
+  fleet.filter(v=>v.interesante).forEach(v=>{
+    const reservations=Math.max(1,Math.round(baseScore(v.type)*multiplier));
+    const franchiseBookings=Math.round(reservations*p.franchiseTakeRate);
+    const dayRate=v.rates[kmBand]||0;
+    const gross=dayRate*avgDays;
+    const net=gross*(1-getDiscountRate(avgDays));
+    const rev=reservations*net+franchiseBookings*v.franchiseUpgrade;
+    const vehicleDays=reservations*avgDays;
+
+    const insurance=costs.seguro/fleet.length;
+    const maintenance=costs.mantenimiento/fleet.length;
+    const tires=costs.neumaticos/fleet.length;
+    const breakdown=costs.averiasProvision/fleet.length;
+    const depreciation=(v.prixAchat*costs.depreciacionPctAnual/100)/12;
+    const commissions=rev*costs.comisionPct/100;
+    const fuel=rev*costs.combustiblePct/100;
+    const cleaning=reservations*costs.limpieza;
+    const totalCost=insurance+maintenance+tires+breakdown+depreciation+commissions+fuel+cleaning+fixedMonthly/fleet.length;
+
+    revenue += rev;
+    daysSold += vehicleDays;
+    profit += rev-totalCost;
+
+    rows.push({
+      vehicle:v.immatriculation,
+      reservations,
+      daysSold:vehicleDays,
+      utilization:vehicleDays/DAYS_IN_MONTH,
+      revenue:rev,
+      margin:rev-(totalCost-fixedMonthly/fleet.length)
+    });
+  });
+
+  const breakEvenDen = 1 - ((fuelPct+commissionPct)/100);
+  const breakEven = breakEvenDen>0 ? (fixedMonthly + 4200) / breakEvenDen : 0;
+  const annualProfit = profit*12;
+  const roi = purchasePrice>0 ? annualProfit/purchasePrice : 0;
+
+  return { revenue, profit, daysSold, breakEven, roi, rows };
+}
+
+const ids = {
+  scenario: document.getElementById('scenario'), purchasePrice: document.getElementById('purchasePrice'),
+  multiplier: document.getElementById('multiplier'), avgDays: document.getElementById('avgDays'),
+  fuelPct: document.getElementById('fuelPct'), commissionPct: document.getElementById('commissionPct'),
+  kpiRevenue: document.getElementById('kpiRevenue'), kpiProfit: document.getElementById('kpiProfit'),
+  kpiBreakEven: document.getElementById('kpiBreakEven'), kpiRoi: document.getElementById('kpiRoi'),
+  vehicleRows: document.getElementById('vehicleRows'), activeScenario: document.getElementById('activeScenario'),
+  multiplierLabel: document.getElementById('multiplierLabel'), avgDaysLabel: document.getElementById('avgDaysLabel')
+};
+
+const chart = new Chart(document.getElementById('scenarioChart'), {
+  type: 'bar', data: { labels:['Conservador','Base','Agresivo'], datasets:[{label:'Ingresos',data:[0,0,0],backgroundColor:'#60a5fa'},{label:'Beneficio',data:[0,0,0],backgroundColor:'#1d4ed8'}] },
+  options: { responsive:true, scales:{y:{ticks:{callback:v=>`CHF ${Math.round(v/1000)}k`}}} }
+});
+
+function render(){
+  const scenario = ids.scenario.value;
+  const multiplier = Number(ids.multiplier.value);
+  const avgDays = Number(ids.avgDays.value);
+  const fuelPct = Number(ids.fuelPct.value);
+  const commissionPct = Number(ids.commissionPct.value);
+  const purchasePrice = Number(ids.purchasePrice.value);
+
+  ids.multiplierLabel.textContent = `${multiplier.toFixed(2)}x`;
+  ids.avgDaysLabel.textContent = `${avgDays.toFixed(1)} días`;
+
+  const current = computeScenario({scenario,multiplier,avgDays,fuelPct,commissionPct,purchasePrice});
+  ids.kpiRevenue.textContent = CHF(current.revenue);
+  ids.kpiProfit.textContent = CHF(current.profit);
+  ids.kpiBreakEven.textContent = CHF(current.breakEven);
+  ids.kpiRoi.textContent = pct(current.roi);
+  ids.activeScenario.textContent = scenarioProfiles[scenario].label;
+
+  ids.vehicleRows.innerHTML = current.rows.map(r => `<tr><td>${r.vehicle}</td><td>${r.reservations}</td><td>${r.daysSold.toFixed(1)}</td><td>${(r.utilization*100).toFixed(1)}%</td><td>${CHF(r.revenue)}</td><td>${CHF(r.margin)}</td></tr>`).join('');
+
+  const labels=['conservador','base','agresivo'];
+  const revenues=[], profits=[];
+  labels.forEach(k=>{
+    const c=computeScenario({scenario:k,multiplier,avgDays,fuelPct,commissionPct,purchasePrice});
+    revenues.push(c.revenue); profits.push(c.profit);
+  });
+  chart.data.datasets[0].data=revenues;
+  chart.data.datasets[1].data=profits;
+  chart.update();
+}
+
+Object.values(ids).forEach(el=>{ if(el && ('oninput' in el || 'onchange' in el)){ el.addEventListener('input', render); el.addEventListener('change', render);} });
+render();
+</script>
+</body>
+</html>
